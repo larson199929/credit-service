@@ -1,6 +1,6 @@
 package com.bank.credit.exception;
 
-import com.bank.customer.exception.ErrorResponse;
+import com.bank.credit.exception.ErrorResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
