@@ -12,6 +12,8 @@ spring:
 services:
   customer:
     url: http://localhost:8081
+  transaction:
+    url: http://localhost:8084
 credit:
   default-term-months: 1
 logging:
