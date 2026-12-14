@@ -31,9 +31,9 @@ public class CreditServiceImpl implements CreditService {
 
     private final CreditRepository repository;
     private final CustomerClient customerClient;
+    private final TransactionClient transactionClient;
     private final List<CreditOpeningRule> rules;
     private final CreditProperties properties;
-    private final TransactionClient transactionClient;
 
     @Override
     public Single<Credit> create(Credit credit) {
