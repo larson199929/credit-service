@@ -1,0 +1,297 @@
+openapi: 3.0.3
+info:
+  title: credit-service
+  description: >
+    Productos de crédito (activos): préstamos personales, préstamos empresariales y tarjetas de
+    crédito. Valida las reglas según el tipo de cliente (consultando customer-service) y registra
+    cada pago y consumo en transaction-service.
+  version: 1.0.0
+servers:
+  - url: http://localhost:8083
+    description: Local
+tags:
+  - name: Credits
+    description: CRUD de créditos y tarjetas
+  - name: Operations
+    description: Pagos, consumos y saldo
+paths:
+  /api/v1/credits:
+    post:
+      tags: [Credits]
+      summary: Crear un crédito o tarjeta de crédito
+      description: >
+        Personal: un solo préstamo personal activo y tarjetas de crédito.
+        Empresarial: varios préstamos empresariales y tarjetas de crédito.
+        No requiere tener una cuenta bancaria. Préstamos requieren amount; tarjetas requieren creditLimit.
+      operationId: createCredit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreditRequest'
+            examples:
+              personalLoan:
+                summary: Préstamo personal
+                value:
+                  customerId: 6b1d955f61bf6a8e695d50cb
+                  type: PERSONAL_LOAN
+                  amount: 5000
+              businessLoan:
+                summary: Préstamo empresarial
+                value:
+                  customerId: 6b1d955f61bf6a8e695d50cc
+                  type: BUSINESS_LOAN
+                  amount: 20000
+              creditCard:
+                summary: Tarjeta de crédito
+                value:
+                  customerId: 6b1d955f61bf6a8e695d50cb
+                  type: CREDIT_CARD
+                  creditLimit: 3000
+      responses:
+        '201':
+          description: Crédito creado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+    get:
+      tags: [Credits]
+      summary: Listar créditos (todos o de un cliente)
+      operationId: findCredits
+      parameters:
+        - name: customerId
+          in: query
+          required: false
+          description: Si se envía, devuelve solo los créditos de ese cliente
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Lista de créditos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CreditResponse'
+  /api/v1/credits/{id}:
+    parameters:
+      - $ref: '#/components/parameters/CreditId'
+    get:
+      tags: [Credits]
+      summary: Obtener un crédito por id
+      operationId: findCreditById
+      responses:
+        '200':
+          description: Crédito encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Credits]
+      summary: Actualizar fecha de pago o línea de crédito
+      description: Solo modifica dueDate y, en tarjetas, creditLimit (no menor a la deuda actual).
+      operationId: updateCredit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreditRequest'
+      responses:
+        '200':
+          description: Crédito actualizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Credits]
+      summary: Eliminar un crédito
+      operationId: deleteCredit
+      responses:
+        '204':
+          description: Crédito eliminado
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/credits/{id}/payments:
+    post:
+      tags: [Operations]
+      summary: Pagar un crédito
+      description: Reduce la deuda; un préstamo que llega a 0 pasa a PAID. Registra el movimiento PAYMENT.
+      operationId: payCredit
+      parameters:
+        - $ref: '#/components/parameters/CreditId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AmountRequest'
+      responses:
+        '200':
+          description: Pago realizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/credits/{id}/charges:
+    post:
+      tags: [Operations]
+      summary: Cargar un consumo a una tarjeta de crédito
+      description: Solo tarjetas; el monto debe entrar en el crédito disponible. Registra el movimiento CHARGE.
+      operationId: chargeCreditCard
+      parameters:
+        - $ref: '#/components/parameters/CreditId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AmountRequest'
+      responses:
+        '200':
+          description: Consumo registrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/credits/{id}/balance:
+    get:
+      tags: [Operations]
+      summary: Consultar deuda y crédito disponible
+      operationId: getCreditBalance
+      parameters:
+        - $ref: '#/components/parameters/CreditId'
+      responses:
+        '200':
+          description: Saldo del crédito
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditBalanceResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+components:
+  parameters:
+    CreditId:
+      name: id
+      in: path
+      required: true
+      description: Id del crédito (MongoDB)
+      schema:
+        type: string
+  schemas:
+    CreditType:
+      type: string
+      enum: [PERSONAL_LOAN, BUSINESS_LOAN, CREDIT_CARD]
+    CreditStatus:
+      type: string
+      enum: [ACTIVE, PAID, OVERDUE]
+    CreditRequest:
+      type: object
+      required: [customerId, type]
+      properties:
+        customerId:
+          type: string
+        type:
+          $ref: '#/components/schemas/CreditType'
+        amount:
+          type: number
+          description: Monto del préstamo (obligatorio en préstamos)
+        creditLimit:
+          type: number
+          description: Línea de crédito (obligatoria en tarjetas)
+        dueDate:
+          type: string
+          format: date
+          description: Fecha de pago; por defecto, un mes desde la creación
+    AmountRequest:
+      type: object
+      required: [amount]
+      properties:
+        amount:
+          type: number
+          exclusiveMinimum: true
+          minimum: 0
+          example: 1000
+    CreditResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        customerId:
+          type: string
+        type:
+          $ref: '#/components/schemas/CreditType'
+        amount:
+          type: number
+          nullable: true
+        creditLimit:
+          type: number
+          nullable: true
+        outstandingBalance:
+          type: number
+          description: Deuda actual
+        dueDate:
+          type: string
+          format: date
+        status:
+          $ref: '#/components/schemas/CreditStatus'
+    CreditBalanceResponse:
+      type: object
+      properties:
+        type:
+          $ref: '#/components/schemas/CreditType'
+        outstandingBalance:
+          type: number
+        creditLimit:
+          type: number
+          nullable: true
+        availableCredit:
+          type: number
+          nullable: true
+          description: Solo tarjetas (creditLimit - outstandingBalance)
+    ErrorResponse:
+      type: object
+      properties:
+        code:
+          type: string
+          example: CREDIT_LIMIT_EXCEEDED
+        message:
+          type: string
+  responses:
+    BadRequest:
+      description: >
+        Regla de negocio o validación incumplida: CUSTOMER_NOT_FOUND, CREDIT_LIMIT,
+        CREDIT_TYPE_NOT_ALLOWED, AMOUNT_REQUIRED, CREDIT_LIMIT_REQUIRED, PAYMENT_EXCEEDS_DEBT,
+        NOT_A_CREDIT_CARD, CREDIT_LIMIT_EXCEEDED, CREDIT_LIMIT_TOO_LOW, VALIDATION_ERROR
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Crédito no encontrado (NOT_FOUND)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
