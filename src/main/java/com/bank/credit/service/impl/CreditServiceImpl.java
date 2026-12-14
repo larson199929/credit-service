@@ -2,6 +2,8 @@ package com.bank.credit.service.impl;
 
 import com.bank.credit.client.CustomerClient;
 import com.bank.credit.client.CustomerType;
+import com.bank.credit.client.TransactionClient;
+import com.bank.credit.client.TransactionDto;
 import com.bank.credit.config.CreditProperties;
 import com.bank.credit.exception.BusinessException;
 import com.bank.credit.exception.NotFoundException;
@@ -31,6 +33,7 @@ public class CreditServiceImpl implements CreditService {
     private final CustomerClient customerClient;
     private final List<CreditOpeningRule> rules;
     private final CreditProperties properties;
+    private final TransactionClient transactionClient;
 
     @Override
     public Single<Credit> create(Credit credit) {
@@ -98,6 +101,7 @@ public class CreditServiceImpl implements CreditService {
                     return credit;
                 })
                 .flatMap(repository::save)
+                .flatMap(saved -> registerTransaction(saved, "PAYMENT", amount).toSingleDefault(saved))
                 .doOnSuccess(c -> log.info("Pago de {} en crédito {}", amount, c.getId()));
     }
 
@@ -118,6 +122,7 @@ public class CreditServiceImpl implements CreditService {
                     return credit;
                 })
                 .flatMap(repository::save)
+                .flatMap(saved -> registerTransaction(saved, "CHARGE", amount).toSingleDefault(saved))
                 .doOnSuccess(c -> log.info("Consumo de {} en tarjeta {}", amount, c.getId()));
     }
 
@@ -150,5 +155,18 @@ public class CreditServiceImpl implements CreditService {
             credit.setOutstandingBalance(credit.getAmount());
         }
         return credit;
+    }
+
+    /** Envía el movimiento a transaction-service; tarjeta o crédito según el tipo. */
+    private Completable registerTransaction(Credit credit, String type, BigDecimal amount) {
+        String productType = credit.getType() == CreditType.CREDIT_CARD ? "CREDIT_CARD" : "CREDIT";
+        return transactionClient.register(new TransactionDto(
+                credit.getId(),
+                productType,
+                credit.getCustomerId(),
+                type,
+                amount,
+                BigDecimal.ZERO,
+                type + " en " + credit.getType()));
     }
 }
