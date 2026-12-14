@@ -1,21 +1,5 @@
-server:
-  port: 8083
 spring:
   application:
     name: credit-service
-  data:
-    mongodb:
-      uri: mongodb://localhost:27017/creditdb
-  cloud:
-    config:
-      enabled: false
-services:
-  customer:
-    url: http://localhost:8081
-  transaction:
-    url: http://localhost:8084
-credit:
-  default-term-months: 1
-logging:
-  level:
-    com.bank: DEBUG
+  config:
+    import: "configserver:http://localhost:8888"
